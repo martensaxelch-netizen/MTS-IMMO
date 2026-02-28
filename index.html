@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulateur Crédit Logement - Style BNP</title>
+    
+    <!-- 1. Chargement de Tailwind CSS pour le style -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Chargement de React et ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 3. Chargement de Babel pour comprendre le code React dans le navigateur -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Configuration des couleurs BNP pour Tailwind -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bnp: {
+                            DEFAULT: '#00915E',
+                            dark: '#007a4f',
+                            light: '#e6f4ef'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Styles spécifiques pour l'impression (PDF) -->
+    <style>
+        @media print {
+            body { background-color: white !important; color: black !important; }
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            .card { 
+                border: 1px solid #ccc !important; 
+                box-shadow: none !important; 
+                margin-bottom: 20px !important;
+                break-inside: avoid;
+            }
+            /* Force layout to simple column for print */
+            .grid-cols-1, .lg\:grid-cols-3, .md\:grid-cols-2 {
+                display: block !important;
+            }
+            .lg\:col-span-2, .lg\:col-span-1 {
+                width: 100% !important;
+            }
+            /* Colors adjustment for ink saving */
+            .bg-bnp { background-color: white !important; color: #00915E !important; border-bottom: 2px solid #00915E; }
+            .text-white { color: black !important; }
+            .bg-slate-100 { background-color: white !important; }
+            
+            /* Input styling for print */
+            input, select {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+                font-weight: bold;
+            }
+        }
+        .print-only { display: none; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // --- ICONES (SVG Directs) ---
+        const CalculatorIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>;
+        const HomeIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>;
+        const FileTextIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>;
+        const EuroIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg>;
+        const AlertCircleIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>;
+        const PercentIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>;
+        const ChevronDownIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>;
+        const ChevronUpIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>;
+        const CheckCircleIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>;
+        const RefreshIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>;
+        const TrendingUpIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>;
+        const HammerIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25V7.86c0-.55-.45-1-1-1H16.4c-.84 0-1.65-.33-2.25-.93L12.9 4.68c-.6-.6-1.4-.93-2.25-.93H9.41c-.55 0-1 .45-1 1v1.36c0 .84-.33 1.65-.93 2.25L3.75 12"/></svg>;
+        const PrinterIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>;
+
+
+        // --- COMPOSANTS UI ---
+        const Card = ({ children, className = "" }) => (
+            <div className={`bg-white rounded-lg shadow-sm p-6 border-t-4 border-bnp card ${className}`}>
+                {children}
+            </div>
+        );
+
+        const Label = ({ children }) => (
+            <label className="block text-sm font-bold text-slate-700 mb-1">{children}</label>
+        );
+
+        const Input = ({ type = "number", value, onChange, placeholder, prefix, suffix, step = "1", className="" }) => (
+            <div className={`relative rounded-sm shadow-sm ${className}`}>
+                {prefix && (
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <span className="text-slate-500 sm:text-sm">{prefix}</span>
+                </div>
+                )}
+                <input
+                type={type}
+                value={value}
+                onChange={onChange}
+                step={step}
+                className={`block w-full rounded-sm border-slate-300 py-2.5 pl-${prefix ? '10' : '3'} pr-${suffix ? '10' : '3'} border focus:border-bnp focus:ring-1 focus:ring-bnp outline-none sm:text-sm bg-white transition-colors`}
+                placeholder={placeholder}
+                />
+                {suffix && (
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                    <span className="text-slate-500 sm:text-sm font-medium">{suffix}</span>
+                </div>
+                )}
+            </div>
+        );
+
+        const Select = ({ value, onChange, options }) => (
+            <select
+                value={value}
+                onChange={onChange}
+                className="block w-full rounded-sm border-slate-300 py-2.5 pl-3 pr-10 border focus:border-bnp focus:ring-1 focus:ring-bnp outline-none sm:text-sm bg-white"
+            >
+                {options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                </option>
+                ))}
+            </select>
+        );
+
+        // --- LOGIQUE MÉTIER ---
+        const calculateNotaryHonorarium = (price) => {
+            let honorarium = 0;
+            if (price <= 7500) honorarium = price * 0.0456;
+            else if (price <= 17500) honorarium = (7500 * 0.0456) + ((price - 7500) * 0.0304);
+            else if (price <= 30000) honorarium = (7500 * 0.0456) + (10000 * 0.0304) + ((price - 17500) * 0.0228);
+            else if (price <= 45495) honorarium = (7500 * 0.0456) + (10000 * 0.0304) + (12500 * 0.0228) + ((price - 30000) * 0.0152);
+            else if (price <= 64095) honorarium = (7500 * 0.0456) + (10000 * 0.0304) + (12500 * 0.0228) + (15495 * 0.0152) + ((price - 45495) * 0.0114);
+            else if (price <= 250095) honorarium = (7500 * 0.0456) + (10000 * 0.0304) + (12500 * 0.0228) + (15495 * 0.0152) + (18600 * 0.0114) + ((price - 64095) * 0.0057);
+            else honorarium = (7500 * 0.0456) + (10000 * 0.0304) + (12500 * 0.0228) + (15495 * 0.0152) + (18600 * 0.0114) + (186000 * 0.0057) + ((price - 250095) * 0.00057);
+            
+            return honorarium * 1.21; // TVA comprise
+        };
+
+        const calculateAdminCosts = () => 800 + 250; 
+
+        const calculateRegistrationDuties = (region, type, price) => {
+            let duty = 0;
+            if (region === 'WAL') { 
+                if (type === 'first') {
+                    const abattement = 20000;
+                    const taxable = Math.max(0, price - abattement);
+                    duty = taxable * 0.125;
+                } else {
+                    duty = price * 0.125;
+                }
+            } else if (region === 'BXL') { 
+                if (type === 'first' && price <= 600000) {
+                    const abattement = 200000;
+                    const taxable = Math.max(0, price - abattement);
+                    duty = taxable * 0.125;
+                } else {
+                    duty = price * 0.125;
+                }
+            } else if (region === 'VLA') { 
+                if (type === 'first') {
+                    duty = price * 0.03; 
+                } else {
+                    duty = price * 0.12;
+                }
+            }
+            return duty;
+        };
+
+        const calculateMortgageFees = (loanAmount) => {
+            if (loanAmount <= 0) return 0;
+            const registrationDuty = loanAmount * 0.003; 
+            const conservatorFee = 250; 
+            const notaryFeeCredit = calculateNotaryHonorarium(loanAmount); 
+            const adminCostsCredit = 800; // Estimé frais dossier + divers
+
+            return registrationDuty + conservatorFee + notaryFeeCredit + adminCostsCredit;
+        };
+
+        const calculateTAEG = (loanAmount, monthlyPayment, entryFees, months) => {
+            if (loanAmount <= 0 || monthlyPayment <= 0 || months <= 0) return 0;
+            const netLoan = loanAmount - entryFees; 
+            if (netLoan <= 0) return 0;
+            let r = 0.003; 
+            for(let i=0; i<20; i++) {
+                const pow = Math.pow(1+r, -months);
+                const f = (monthlyPayment * (1 - pow) / r) - netLoan;
+                const df = (monthlyPayment/r) * (months * pow * Math.pow(1+r, -1) - (1 - pow)/r);
+                const newR = r - f/df;
+                if (Math.abs(newR - r) < 0.0000001) { r = newR; break; }
+                r = newR;
+            }
+            return (Math.pow(1+r, 12) - 1) * 100;
+        };
+
+        // --- COMPOSANT PRINCIPAL ---
+        function MortgageSimulatorBNP() {
+            const [netIncome, setNetIncome] = useState(2500);
+            const [coBorrowerIncome, setCoBorrowerIncome] = useState(0);
+            const [otherIncome, setOtherIncome] = useState(0);
+            
+            const [existingDebts, setExistingDebts] = useState(0);
+            const [chargesToClear, setChargesToClear] = useState(0);
+
+            const [propertyPrice, setPropertyPrice] = useState(300000);
+            const [propertyValue, setPropertyValue] = useState(300000);
+            const [pebScore, setPebScore] = useState('C');
+            const [renovationCost, setRenovationCost] = useState(0);
+
+            const [region, setRegion] = useState('WAL'); 
+            const [buyerType, setBuyerType] = useState('first'); 
+
+            const [oldRate, setOldRate] = useState(0);
+
+            const [ownFunds, setOwnFunds] = useState(50000); 
+            const [durationYears, setDurationYears] = useState(20);
+            const [interestRate, setInterestRate] = useState(3.5);
+            const [rateType, setRateType] = useState('fixed'); 
+            
+            const [estimatedRent, setEstimatedRent] = useState(0);
+            const [rentalCharges, setRentalCharges] = useState(0); 
+            // NEW: Cadastre
+            const [cadastralIncome, setCadastralIncome] = useState(0);
+
+            const [showTable, setShowTable] = useState(false);
+
+            useEffect(() => {
+                if (buyerType !== 'reprise') {
+                    setPropertyValue(propertyPrice);
+                }
+            }, [propertyPrice, buyerType]);
+
+            const isRefinancing = buyerType === 'refinancement';
+            const isReprise = buyerType === 'reprise';
+            const needsRenovationInput = ['D', 'E', 'F', 'G'].includes(pebScore) && !isReprise;
+            const mainAmount = parseFloat(propertyPrice || 0);
+            const activeRenovationCost = (needsRenovationInput && !isReprise) ? parseFloat(renovationCost || 0) : 0;
+
+            const refinancingIndemnity = useMemo(() => {
+                if (!isRefinancing) return 0;
+                const rate = parseFloat(oldRate || 0) / 100;
+                return (mainAmount * rate / 12) * 3;
+            }, [isRefinancing, mainAmount, oldRate]);
+
+            const registrationDuties = useMemo(() => {
+                if (isRefinancing || isReprise) return 0;
+                return calculateRegistrationDuties(region, buyerType, mainAmount);
+            }, [region, buyerType, mainAmount, isRefinancing, isReprise]);
+
+            const notaryFeesPurchase = useMemo(() => {
+                if (isRefinancing || isReprise) return 0;
+                return calculateNotaryHonorarium(mainAmount) + calculateAdminCosts();
+            }, [mainAmount, isRefinancing, isReprise]);
+            
+            const estimatedCreditFees = useMemo(() => {
+                if (isReprise) return 500; 
+                return calculateMortgageFees(mainAmount + activeRenovationCost);
+            }, [mainAmount, activeRenovationCost, isReprise]);
+            
+            const totalProjectCost = mainAmount + activeRenovationCost + registrationDuties + notaryFeesPurchase + estimatedCreditFees + refinancingIndemnity;
+            const loanAmount = Math.max(0, totalProjectCost - parseFloat(ownFunds || 0));
+            
+            const ltv = (loanAmount / (parseFloat(propertyValue || 0) + activeRenovationCost)) * 100;
+
+            const monthlyRate = (parseFloat(interestRate || 0) / 100) / 12;
+            const numberOfPayments = parseFloat(durationYears) * 12;
+            
+            let monthlyPayment = 0;
+            if (monthlyRate > 0) {
+                monthlyPayment = loanAmount * (monthlyRate * Math.pow(1 + monthlyRate, numberOfPayments)) / (Math.pow(1 + monthlyRate, numberOfPayments) - 1);
+            } else {
+                monthlyPayment = loanAmount / numberOfPayments;
+            }
+
+            const taegCosts = estimatedCreditFees + refinancingIndemnity;
+            const taeg = calculateTAEG(loanAmount, monthlyPayment, taegCosts, numberOfPayments);
+
+            const totalNetIncome = parseFloat(netIncome || 0) + parseFloat(coBorrowerIncome || 0) + parseFloat(otherIncome || 0);
+            const adjustedExistingDebts = Math.max(0, parseFloat(existingDebts || 0) - parseFloat(chargesToClear || 0));
+            const totalDebtService = adjustedExistingDebts + monthlyPayment;
+            const dsti = totalNetIncome > 0 ? (totalDebtService / totalNetIncome) * 100 : 0;
+            const remainingLiving = totalNetIncome - totalDebtService;
+            
+            // RENTABILITE CALCULS AVEC CADASTRE
+            const annualRent = parseFloat(estimatedRent || 0) * 12;
+            const annualRentalCharges = parseFloat(rentalCharges || 0) * 12;
+            
+            // Estimation du Précompte Immobilier (Taxe annuelle) basée sur le RC
+            // Estimation simple : RC non indexé * 1.25 (marge de sécurité pour précompte réel)
+            const estimatedPropertyTax = parseFloat(cadastralIncome || 0) * 1.25;
+
+            const netYield = totalProjectCost > 0 ? ((annualRent - annualRentalCharges - estimatedPropertyTax) / totalProjectCost) * 100 : 0;
+            const monthlyCashflow = parseFloat(estimatedRent || 0) - parseFloat(rentalCharges || 0) - (estimatedPropertyTax / 12) - monthlyPayment;
+
+            const durationOptions = [];
+            for (let i = 10; i <= 40; i++) {
+                durationOptions.push({ value: i, label: `${i} ans` });
+            }
+
+            const generateAmortizationTable = () => {
+                let balance = loanAmount;
+                const table = [];
+                for (let i = 1; i <= numberOfPayments; i++) {
+                const interest = balance * monthlyRate;
+                const capital = monthlyPayment - interest;
+                balance -= capital;
+                
+                if (i <= 60 || i % 12 === 0 || i === numberOfPayments) { 
+                    table.push({
+                        month: i,
+                        payment: monthlyPayment,
+                        interest: interest,
+                        capital: capital,
+                        balance: Math.max(0, balance)
+                    });
+                }
+                }
+                return table;
+            };
+
+            const amortizationTable = useMemo(() => showTable ? generateAmortizationTable() : [], [showTable, loanAmount, monthlyRate, numberOfPayments]);
+            const formatEUR = (num) => new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' }).format(num);
+            const formatPercent = (num) => new Intl.NumberFormat('fr-BE', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num / 100);
+
+            let mainAmountLabel = "Prix d'achat";
+            if (isRefinancing) mainAmountLabel = "Montant du rachat/crédit";
+            if (isReprise) mainAmountLabel = "Montant des travaux (Reprise)";
+
+            const handlePrint = () => {
+                window.print();
+            };
+
+            return (
+                <div className="min-h-screen font-sans pb-12">
+                
+                {/* BRAND HEADER */}
+                <div className="bg-bnp w-full text-white shadow-md no-print">
+                    <div className="max-w-6xl mx-auto px-4 md:px-8 py-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className="bg-white p-1 rounded-sm">
+                            <div className="w-8 h-8 bg-bnp flex items-center justify-center">
+                                <div className="flex gap-0.5">
+                                    <div className="w-1 h-1 bg-white rounded-full"></div>
+                                    <div className="w-1 h-1 bg-white rounded-full mt-2"></div>
+                                    <div className="w-1 h-1 bg-white rounded-full"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <h1 className="text-xl font-bold tracking-tight">SIMULATION CRÉDIT</h1>
+                            <p className="text-xs text-bnp-light opacity-90 uppercase tracking-wider">
+                                {isRefinancing ? 'Refinancement' : isReprise ? 'Travaux (Reprise)' : 'Logement & Travaux'}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <div className="hidden md:block text-sm font-medium bg-bnp-dark bg-opacity-30 px-3 py-1 rounded">
+                            Simulation à titre indicatif
+                        </div>
+                        <button 
+                            onClick={handlePrint}
+                            className="bg-white text-bnp hover:bg-emerald-50 p-2 rounded-full transition-colors shadow-sm"
+                            title="Imprimer / Sauvegarder en PDF"
+                        >
+                            <PrinterIcon />
+                        </button>
+                    </div>
+                    </div>
+                </div>
+
+                {/* PRINT ONLY HEADER */}
+                <div className="print-only mb-6 text-center border-b pb-4">
+                    <h1 className="text-2xl font-bold">Rapport de Simulation Crédit</h1>
+                    <p className="text-sm">Généré le {new Date().toLocaleDateString('fr-BE')} à {new Date().toLocaleTimeString('fr-BE')}</p>
+                    <p className="text-xs mt-1 italic">Simulation indicative non contractuelle. Sous réserve d'acceptation du dossier.</p>
+                </div>
+
+                <div className="max-w-6xl mx-auto space-y-6 p-4 md:p-8">
+                    
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    
+                    {/* LEFT COLUMN: INPUTS */}
+                    <div className="lg:col-span-2 space-y-6">
+                        
+                        {/* 1. CAPACITY */}
+                        <Card>
+                        <h2 className="text-lg font-bold text-bnp mb-4 flex items-center gap-2 border-b pb-2">
+                            <CalculatorIcon /> 1. Vos Revenus & Charges
+                        </h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <Label>Revenus nets (Emprunteur 1)</Label>
+                                <Input value={netIncome} onChange={(e) => setNetIncome(e.target.value)} suffix="€" />
+                            </div>
+                            <div>
+                                <Label>Revenus nets (Co-emprunteur)</Label>
+                                <Input value={coBorrowerIncome} onChange={(e) => setCoBorrowerIncome(e.target.value)} suffix="€" />
+                            </div>
+                            <div>
+                                <Label>Autres revenus</Label>
+                                <Input value={otherIncome} onChange={(e) => setOtherIncome(e.target.value)} suffix="€" />
+                            </div>
+                            <div>
+                                <Label>Charges existantes (Total)</Label>
+                                <Input value={existingDebts} onChange={(e) => setExistingDebts(e.target.value)} suffix="€" />
+                            </div>
+                            <div className="md:col-span-2 bg-emerald-50 p-3 rounded border border-emerald-100">
+                                <Label>Charges à solder (disparaissent avec ce crédit)</Label>
+                                <div className="flex gap-2 items-center">
+                                    <div className="flex-grow">
+                                        <Input value={chargesToClear} onChange={(e) => setChargesToClear(e.target.value)} suffix="€" className="bg-white" />
+                                    </div>
+                                    <div className="text-xs text-emerald-800 max-w-[200px] hidden md:block">
+                                        Ces charges seront déduites de vos charges existantes pour le calcul.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="mt-4 bg-slate-50 border border-slate-200 p-3 rounded-sm space-y-1">
+                            <div className="flex justify-between items-center">
+                                <span className="text-sm text-slate-600">Total Revenus Ménage</span>
+                                <span className="font-bold text-slate-800">{formatEUR(totalNetIncome)}</span>
+                            </div>
+                             <div className="flex justify-between items-center text-sm">
+                                <span className="text-slate-500">Charges restantes (après apurement)</span>
+                                <span className="font-medium text-slate-700">-{formatEUR(adjustedExistingDebts)}</span>
+                            </div>
+                            <div className="flex justify-between items-center pt-2 border-t border-slate-200">
+                                <span className="text-sm font-medium text-bnp">Revenu Disponible Actuel</span>
+                                <span className="text-lg font-bold text-bnp">{formatEUR(totalNetIncome - adjustedExistingDebts)}</span>
+                            </div>
+                        </div>
+                        </Card>
+
+                        {/* 2. PROPERTY & PEB */}
+                        <Card>
+                        <h2 className="text-lg font-bold text-bnp mb-4 flex items-center gap-2 border-b pb-2">
+                            <HomeIcon /> 2. Le Projet
+                        </h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <Label>{mainAmountLabel}</Label>
+                                <Input value={propertyPrice} onChange={(e) => setPropertyPrice(e.target.value)} suffix="€" />
+                            </div>
+                            <div>
+                                <Label>Valeur du bien (Quotité)</Label>
+                                <Input value={propertyValue} onChange={(e) => setPropertyValue(e.target.value)} suffix="€" />
+                                <p className="text-xs text-slate-500 mt-0.5">Utilisé pour le calcul de la quotité (LTV).</p>
+                            </div>
+                            <div>
+                                <Label>Score PEB</Label>
+                                <Select 
+                                    value={pebScore} 
+                                    onChange={(e) => setPebScore(e.target.value)}
+                                    options={['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(s => ({ value: s, label: `Classe ${s}` }))}
+                                />
+                            </div>
+                        </div>
+
+                        {/* CHAMP SPECIFIQUE REFINANCEMENT */}
+                        {isRefinancing && (
+                            <div className="mt-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <div className="bg-blue-50 border-l-4 border-blue-500 p-4">
+                                    <div className="flex items-start gap-3 mb-3">
+                                        <RefreshIcon className="text-blue-600" />
+                                        <div>
+                                            <h4 className="text-sm font-bold text-blue-800">Indemnité de remploi</h4>
+                                            <p className="text-xs text-blue-700">3 mois d'intérêts dus sur le capital racheté.</p>
+                                        </div>
+                                    </div>
+                                    <Label>Ancien Taux (%)</Label>
+                                    <Input value={oldRate} onChange={(e) => setOldRate(e.target.value)} suffix="%" step="0.01" />
+                                    <div className="mt-2 text-right text-sm font-bold text-blue-900">
+                                        Coût indemnité: {formatEUR(refinancingIndemnity)}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        
+                        {isReprise && (
+                             <div className="mt-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <div className="bg-indigo-50 border-l-4 border-indigo-500 p-4">
+                                    <div className="flex items-start gap-3">
+                                        <HammerIcon className="text-indigo-600" />
+                                        <div>
+                                            <h4 className="text-sm font-bold text-indigo-800">Reprise d'encours</h4>
+                                            <p className="text-xs text-indigo-700">Aucun frais de notaire ni d'hypothèque. Frais de dossier réduits.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        
+                        {needsRenovationInput && (
+                            <div className="mt-4">
+                            <div className="bg-orange-50 border-l-4 border-orange-400 p-4">
+                                <div className="flex items-start gap-3 mb-3">
+                                <AlertCircleIcon />
+                                <div>
+                                    <h4 className="text-sm font-bold text-orange-800">Amélioration énergétique requise (PEB {pebScore})</h4>
+                                    <p className="text-xs text-orange-700">Pour un meilleur taux et conformité, indiquez le montant des travaux.</p>
+                                </div>
+                                </div>
+                                <Label>Budget Travaux</Label>
+                                <Input value={renovationCost} onChange={(e) => setRenovationCost(e.target.value)} suffix="€" />
+                            </div>
+                            </div>
+                        )}
+                        </Card>
+
+                        {/* 3. REGION & FEES */}
+                        <Card>
+                        <h2 className="text-lg font-bold text-bnp mb-4 flex items-center gap-2 border-b pb-2">
+                            <FileTextIcon /> 3. Frais & Région
+                        </h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                            <Label>Région</Label>
+                            <Select 
+                                value={region} 
+                                onChange={(e) => setRegion(e.target.value)}
+                                options={[
+                                { value: 'WAL', label: 'Wallonie' },
+                                { value: 'BXL', label: 'Bruxelles-Capitale' },
+                                { value: 'VLA', label: 'Flandre' },
+                                ]}
+                            />
+                            </div>
+                            <div>
+                            <Label>Type de projet</Label>
+                            <Select 
+                                value={buyerType} 
+                                onChange={(e) => setBuyerType(e.target.value)}
+                                options={[
+                                { value: 'first', label: 'Habitation Unique (1er achat)' },
+                                { value: 'invest', label: 'Investissement' },
+                                { value: 'refinancement', label: 'Rachat / Refinancement' },
+                                { value: 'reprise', label: 'Travaux (Reprise d\'encours)' },
+                                ]}
+                            />
+                            </div>
+                        </div>
+
+                        <div className="mt-6 space-y-3 text-sm bg-slate-50 p-4 border border-slate-100 rounded-sm">
+                            <div className="flex justify-between">
+                                <span className="text-slate-600">Droits d'enregistrement {(isRefinancing || isReprise) && "(0€)"}</span>
+                                <span className="font-medium">{formatEUR(registrationDuties)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-slate-600">Frais de Notaire (Achat) {(isRefinancing || isReprise) && "(0€)"}</span>
+                                <span className="font-medium">{formatEUR(notaryFeesPurchase)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-slate-600">Frais d'acte de crédit + Dossier</span>
+                                <span className="font-medium text-slate-500">{formatEUR(estimatedCreditFees)}</span>
+                            </div>
+                            {isRefinancing && (
+                                <div className="flex justify-between text-blue-700 font-medium">
+                                    <span>Indemnité de remploi (3 mois)</span>
+                                    <span>{formatEUR(refinancingIndemnity)}</span>
+                                </div>
+                            )}
+                            <div className="flex justify-between text-base font-bold text-slate-800 pt-3 border-t border-slate-300 mt-2">
+                                <span>Coût Total {isRefinancing ? "Opération" : "Acquisition"}</span>
+                                <span>{formatEUR(totalProjectCost)}</span>
+                            </div>
+                        </div>
+                        </Card>
+
+                        {/* 4. FINANCING */}
+                        <Card>
+                        <h2 className="text-lg font-bold text-bnp mb-4 flex items-center gap-2 border-b pb-2">
+                            <EuroIcon /> 4. Plan de Financement
+                        </h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                            <div>
+                            <Label>Votre apport personnel</Label>
+                            <Input value={ownFunds} onChange={(e) => setOwnFunds(e.target.value)} suffix="€" />
+                            <div className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                                <CheckCircleIcon />
+                                Recommandé: &gt; {formatEUR(registrationDuties + notaryFeesPurchase + estimatedCreditFees + refinancingIndemnity)}
+                            </div>
+                            </div>
+                            <div>
+                            <Label>Montant à financer</Label>
+                            <div className="block w-full rounded-sm border-slate-300 bg-slate-100 py-2.5 px-3 text-slate-800 border font-bold">
+                                {formatEUR(loanAmount)}
+                            </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                            <Label>Durée (10 à 40 ans)</Label>
+                            <Select 
+                                value={durationYears} 
+                                onChange={(e) => setDurationYears(e.target.value)}
+                                options={durationOptions}
+                            />
+                            </div>
+                            <div>
+                            <Label>Taux (%)</Label>
+                            <Input value={interestRate} onChange={(e) => setInterestRate(e.target.value)} step="0.01" suffix="%" />
+                            </div>
+                            <div>
+                            <Label>Formule</Label>
+                            <Select 
+                                value={rateType} 
+                                onChange={(e) => setRateType(e.target.value)}
+                                options={[
+                                { value: 'fixed', label: 'Taux Fixe' },
+                                { value: 'variable', label: 'Taux Variable' },
+                                ]}
+                            />
+                            </div>
+                        </div>
+                        </Card>
+
+                        {/* 5. RENTABILITE (NEW) */}
+                        <Card>
+                            <h2 className="text-lg font-bold text-bnp mb-4 flex items-center gap-2 border-b pb-2">
+                                <TrendingUpIcon /> 5. Rentabilité Locative (Optionnel)
+                            </h2>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-4">
+                                    <div>
+                                        <Label>Loyer Mensuel Estimé</Label>
+                                        <Input value={estimatedRent} onChange={(e) => setEstimatedRent(e.target.value)} suffix="€" />
+                                    </div>
+                                    <div>
+                                        <Label>Charges Propriétaire / mois</Label>
+                                        <Input value={rentalCharges} onChange={(e) => setRentalCharges(e.target.value)} suffix="€" />
+                                        <p className="text-xs text-slate-500 mt-1">Assurances, entretien...</p>
+                                    </div>
+                                    {/* NEW CADASTRE INPUT */}
+                                    <div>
+                                        <Label>Revenu Cadastral (RC) net</Label>
+                                        <Input value={cadastralIncome} onChange={(e) => setCadastralIncome(e.target.value)} suffix="€" />
+                                        <p className="text-xs text-slate-500 mt-1">Montant indiqué sur l'acte (base du précompte).</p>
+                                    </div>
+                                </div>
+                                <div className="bg-slate-50 border border-slate-200 rounded-sm p-4 flex flex-col justify-center space-y-4">
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-sm font-medium text-slate-600">Rentabilité Nette</span>
+                                        <span className="text-xl font-bold text-bnp">{formatPercent(netYield)}</span>
+                                    </div>
+                                    <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                        <div className="bg-bnp h-1.5 rounded-full" style={{ width: `${Math.min(netYield * 10, 100)}%` }}></div>
+                                    </div>
+                                    
+                                    <div className="border-t border-slate-200 pt-3 space-y-2">
+                                        <div className="flex justify-between items-center text-xs text-slate-500">
+                                            <span>Précompte immobilier (estimé)</span>
+                                            <span>-{formatEUR(estimatedPropertyTax)} / an</span>
+                                        </div>
+                                        <div className="flex justify-between items-center mb-1">
+                                            <span className="text-sm font-medium text-slate-600">Cashflow Mensuel</span>
+                                            <span className={`font-bold text-lg ${monthlyCashflow >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                                {monthlyCashflow >= 0 ? '+' : ''}{formatEUR(monthlyCashflow)}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-slate-500 text-right">
+                                            (Loyer - Charges - Précompte - Crédit)
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </Card>
+
+                    </div>
+
+                    {/* RIGHT COLUMN: RESULTS */}
+                    <div className="lg:col-span-1 space-y-6">
+                        
+                        {/* MAIN RESULT CARD - BNP GREEN THEME */}
+                        <div className="bg-bnp text-white rounded-lg shadow-xl p-8 sticky top-6 card">
+                        <h3 className="text-bnp-light text-xs font-bold uppercase tracking-widest mb-2">Mensualité Estimée</h3>
+                        
+                        {/* MENSUALITE + TAEG */}
+                        <div className="mb-6">
+                            <div className="text-5xl font-bold tracking-tight mb-1">{formatEUR(monthlyPayment)}</div>
+                            <div className="flex items-center gap-2 text-bnp-light border-b border-bnp-dark pb-4">
+                                <span className="text-sm">sur {durationYears} ans</span>
+                                <span className="h-4 w-px bg-bnp-dark"></span>
+                                <span className="bg-bnp-dark bg-opacity-50 px-2 py-0.5 rounded text-xs font-bold text-white" title="Taux Annuel Effectif Global (incluant frais)">
+                                    TAEG: {taeg.toFixed(2)}%
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="space-y-6">
+                            {/* DSTI Gauge */}
+                            <div>
+                            <div className="flex justify-between text-sm mb-2">
+                                <span className="text-white font-medium">Ratio d'endettement</span>
+                                <span className={`font-bold px-2 py-0.5 rounded text-xs ${dsti > 50 ? 'bg-red-500 text-white' : dsti > 33 ? 'bg-yellow-400 text-black' : 'bg-white text-bnp'}`}>
+                                {dsti.toFixed(1)}%
+                                </span>
+                            </div>
+                            <div className="w-full bg-bnp-dark rounded-full h-2">
+                                <div 
+                                className={`h-2 rounded-full transition-all duration-500 ${dsti > 50 ? 'bg-red-500' : dsti > 33 ? 'bg-yellow-400' : 'bg-white'}`} 
+                                style={{ width: `${Math.min(dsti, 100)}%` }}
+                                ></div>
+                            </div>
+                            <p className="text-xs text-bnp-light mt-2">
+                                Tient compte de la mensualité + charges restantes ({formatEUR(adjustedExistingDebts)}).
+                            </p>
+                            </div>
+
+                            {/* Quotité */}
+                            <div>
+                            <div className="flex justify-between text-sm mb-1">
+                                <span className="text-white font-medium">Quotité (LTV)</span>
+                                <span className="font-bold">{ltv.toFixed(1)}%</span>
+                            </div>
+                            <div className="w-full bg-bnp-dark rounded-full h-1">
+                                <div className={`h-1 rounded-full ${ltv > 100 ? 'bg-red-400' : 'bg-white'}`} style={{ width: `${Math.min(ltv, 100)}%` }}></div>
+                            </div>
+                            <p className="text-xs text-bnp-light mt-1 opacity-80">
+                                Basé sur Valeur du bien ({formatEUR(propertyValue)}) + Travaux.
+                            </p>
+                            </div>
+
+                            {/* Reste à vivre */}
+                            <div className="pt-4 border-t border-bnp-dark">
+                            <div className="flex justify-between items-end">
+                                <span className="text-bnp-light text-sm">Reste à vivre</span>
+                                <span className="font-bold text-xl">{formatEUR(remainingLiving)}</span>
+                            </div>
+                            </div>
+                        </div>
+                        </div>
+
+                        {/* WARNINGS */}
+                        {ltv > 100 && (
+                        <div className="bg-red-50 border-l-4 border-red-600 p-4 text-sm text-red-800 shadow-sm card">
+                            <div className="flex items-center gap-2 font-bold mb-1">
+                            <AlertCircleIcon /> Quotité Élevée
+                            </div>
+                            Le montant dépasse la valeur du bien. Un apport supplémentaire est généralement requis.
+                        </div>
+                        )}
+                        
+                        {isRefinancing && (
+                            <div className="bg-blue-50 border-l-4 border-blue-500 p-4 text-sm text-blue-800 shadow-sm card">
+                                <div className="flex items-center gap-2 font-bold mb-1">
+                                <RefreshIcon /> Refinancement
+                                </div>
+                                Les frais incluent une indemnité de remploi de 3 mois sur l'ancien taux.
+                            </div>
+                        )}
+                        
+                        {isReprise && (
+                            <div className="bg-indigo-50 border-l-4 border-indigo-500 p-4 text-sm text-indigo-800 shadow-sm card">
+                                <div className="flex items-center gap-2 font-bold mb-1">
+                                <HammerIcon /> Reprise d'encours
+                                </div>
+                                Excellente option pour travaux : coûts réduits au minimum (frais de dossier uniquement).
+                            </div>
+                        )}
+
+                    </div>
+                    </div>
+
+                    {/* AMORTIZATION TABLE TOGGLE */}
+                    <div className="mt-8 no-print">
+                    <button 
+                        onClick={() => setShowTable(!showTable)}
+                        className="flex items-center gap-2 bg-white border border-bnp text-bnp hover:bg-bnp-light px-6 py-3 rounded font-bold shadow-sm transition-all w-full md:w-auto justify-center mx-auto"
+                    >
+                        {showTable ? <ChevronUpIcon /> : <ChevronDownIcon />}
+                        {showTable ? "Masquer le tableau d'amortissement" : "Afficher le tableau d'amortissement"}
+                    </button>
+
+                    {showTable && (
+                        <Card className="mt-4 overflow-hidden border-t-0 border-l-4 border-bnp">
+                        <h3 className="text-lg font-bold text-slate-800 mb-4 px-4 pt-2">Tableau d'amortissement</h3>
+                        <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                            <table className="min-w-full divide-y divide-slate-200 text-sm text-right">
+                            <thead className="bg-slate-100 sticky top-0">
+                                <tr>
+                                <th className="px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider text-left">Période</th>
+                                <th className="px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider">Mensualité</th>
+                                <th className="px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider">Intérêts</th>
+                                <th className="px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider">Capital</th>
+                                <th className="px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider">Solde</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-slate-200">
+                                {amortizationTable.map((row) => (
+                                <tr key={row.month} className="hover:bg-bnp-light transition-colors">
+                                    <td className="px-4 py-2 whitespace-nowrap text-left font-medium text-slate-700">
+                                    Mois {row.month}
+                                    </td>
+                                    <td className="px-4 py-2 whitespace-nowrap font-bold">{formatEUR(row.payment)}</td>
+                                    <td className="px-4 py-2 whitespace-nowrap text-slate-500">{formatEUR(row.interest)}</td>
+                                    <td className="px-4 py-2 whitespace-nowrap text-bnp font-medium">{formatEUR(row.capital)}</td>
+                                    <td className="px-4 py-2 whitespace-nowrap text-slate-400">{formatEUR(row.balance)}</td>
+                                </tr>
+                                ))}
+                            </tbody>
+                            </table>
+                        </div>
+                        </Card>
+                    )}
+                    </div>
+
+                </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MortgageSimulatorBNP />);
+    </script>
+</body>
+</html>
